@@ -72,6 +72,7 @@ function ensureRec() {
 function handleFinal(txt) {
   voice.interim = '';
   if (!txt) return;
+  if (speaking && /^(?:hey |ok |okay )?(?:jarvis[\s,.]*)?(?:stop|quiet|be quiet|shut up|hush|cancel|enough|silence|that's enough)[.!]?$/i.test(txt)) { shutUp(); return; }
   if (speaking || Date.now() < mutedUntil) return; // ignore our own voice
   const settings = S.get().settings;
   let cmd = null;

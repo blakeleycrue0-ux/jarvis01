@@ -53,4 +53,4 @@ js/views/*            one file per page (dashboard, money, study, kitchen, tasks
 
 ## Data and privacy
 
-State lives in `localStorage` under `jarvis.state.v1`. Use **Settings → Export backup** regularly; clearing browser data erases it. Nothing is ever sent to a server except, if you add a key, the messages you send to Claude.
+State lives in `localStorage` under `jarvis.state.v1`. Use **Settings → Export backup** regularly (your API key is never included); clearing browser data erases it. Nothing is ever sent to a server except, if you add a key, the messages you send to Claude.

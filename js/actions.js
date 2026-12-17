@@ -23,7 +23,8 @@ export function addTransaction({ amount, type = 'expense', category, note = '', 
     const spent = S.monthSummary().byCat[cat] || 0;
     extra = spent > lim ? ` That puts ${cat} over budget by ${m(spent - lim)}.` : ` ${m(lim - spent)} left in ${cat} this month.`;
   }
-  return `Logged ${m(amount)} on ${note || cat.toLowerCase()}. Balance is ${m(bal)}.${extra}`;
+  const what = note || (cat !== 'Other' ? cat.toLowerCase() : '');
+  return `Logged ${m(amount)}${what ? ' on ' + what : ''}. Balance is ${m(bal)}.${extra}`;
 }
 
 export function balanceReport() {
@@ -53,7 +54,7 @@ export function spentReport({ category, period = 'month', last = false } = {}) {
     from = `${ym}-01`; to = `${ym}-31`; label = last ? 'last month' : 'this month';
   }
   let tx = st().transactions.filter((t) => t.type === 'expense' && t.date >= from && t.date <= to);
-  if (category) tx = tx.filter((t) => t.category === category);
+  if (category) tx = tx.filter((t) => (category === 'Food' ? ['Groceries', 'Eating out'].includes(t.category) : t.category === category));
   const total = sum(tx, (t) => t.amount);
   if (!tx.length) return `Nothing logged${category ? ' for ' + category.toLowerCase() : ''} ${label}.`;
   return `You've spent ${m(total)}${category ? ' on ' + category.toLowerCase() : ''} ${label}, across ${tx.length} ${tx.length === 1 ? 'purchase' : 'purchases'}.`;

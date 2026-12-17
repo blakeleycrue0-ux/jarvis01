@@ -127,7 +127,8 @@ const NAV = {
 // ---------- main parser ----------
 export function parse(raw, now = new Date(), opts = {}) {
   let t = ' ' + raw.toLowerCase().replace(/[“”"]/g, '').replace(/[’]/g, "'") + ' ';
-  t = t.replace(/\b(hey|hi|ok|okay|yo)\s+jarvis\b[,.!]?/g, ' ').replace(/\bjarvis\b[,.!]?/g, ' ');
+  if (/^\s*(?:open|go to|show(?: me)?|take me to|switch to)(?: the| my)?\s+jarvis(?: page| chat)?[.!?]?\s*$/.test(t)) return { type: 'nav', page: 'jarvis' };
+  t = t.replace(/^\s*(?:(?:hey|hi|ok|okay|yo)\s+)?jarvis\b[,.!:]?\s*/, ' ').replace(/[,.]?\s*\bjarvis[.!?]?\s*$/, ' ');
   t = t.replace(/^(?:\s*(?:please|could you|can you|would you|will you|kindly|i want you to|i'd like you to|go ahead and)\b[,]?)+/g, ' ').replace(/\bplease\s*$/g, ' ');
   t = t.replace(/[.!?]+\s*$/g, '').replace(/\s+/g, ' ').trim();
   if (!t) return { type: 'wake' };
@@ -191,7 +192,7 @@ export function parse(raw, now = new Date(), opts = {}) {
   if (/\b(balance|how much (?:money |cash )?(?:do i have|have i got|am i worth|i got)|what do i have in (?:the )?bank|am i broke|my money)\b/.test(t) && !/spent|spend/.test(t)) return { type: 'balance' };
   if ((m = t.match(/^how much (?:have i |did i |i |am i )?(?:spent|spend|spending)(?: so far)?(?: on (.+?))?(?: (this|last) (week|month|year))?$/))
       || (m = t.match(/^(?:what(?:'s| is| was)|show(?: me)?) (?:my )?(?:total )?spending(?: on (.+?))?(?: (this|last) (week|month))?$/))) {
-    const cat = m[1] ? guessCategory(m[1]) : null;
+    const cat = m[1] ? (/^(?:food|eating|meals?|food and drink|dining)$/.test(m[1].trim()) ? 'Food' : guessCategory(m[1])) : null;
     return { type: 'spent', category: cat && cat !== 'Other' ? cat : null, what: m[1] || '', period: m[3] || 'month', last: m[2] === 'last' };
   }
   if (/\b(budget left|left (?:in|of|for) (?:my |the )?budget|remaining budget|how am i doing (?:on|with) (?:my )?budget|can i afford)\b/.test(t)) return { type: 'budgetLeft' };

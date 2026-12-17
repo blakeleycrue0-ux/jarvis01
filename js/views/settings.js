@@ -29,14 +29,19 @@ export function render() {
 
   const file = h('input', { type: 'file', accept: 'application/json', style: { display: 'none' }, onchange: async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { S.replaceAll(JSON.parse(await f.text())); toast('Backup restored'); } catch { toast('That file is not a Jarvis backup'); }
+    try { const data = JSON.parse(await f.text()); const key = S.get().settings.apiKey; data.settings = { ...(data.settings || {}), apiKey: (data.settings && data.settings.apiKey) || key }; S.replaceAll(data); toast('Backup restored'); } catch { toast('That file is not a Jarvis backup'); }
   } });
 
   return h('div', { class: 'grid' },
-    card('You', { cls: 'span-6' }, h('div', { class: 'form two' }, field('Name', name), field('Currency symbol', cur),
+    window.__installEvt ? card('Install Jarvis', { cls: 'span-12', sub: 'Runs in its own window, opens instantly, works offline' }, btn('Install as an app', async () => { const e = window.__installEvt; e.prompt(); await e.userChoice; window.__installEvt = null; S.update(() => {}); }, 'primary')) : null,
+    h('div', { class: 'span-6 stack' },
+    card('You', {}, h('div', { class: 'form two' }, field('Name', name), field('Currency symbol', cur),
       field('City (for weather)', city, p.geo ? `Using ${p.geo.label}` : 'Weather by Open-Meteo, no account needed'), field('Units', units)),
       h('div', { class: 'btn-row', style: { marginTop: '14px' } }, btn('Save city', async () => { const g = await setCity(city.value.trim()).catch(() => null); toast(g ? `Weather set to ${g.label}` : 'Could not find that place'); }))),
-    card('Voice', { cls: 'span-6', sub: 'Works best in Google Chrome' },
+    card('Claude (optional)', { sub: 'Lets Jarvis hold real conversations and write recipes' },
+      h('div', { class: 'form' }, field('Anthropic API key', key, 'Stored only in this browser and sent only to api.anthropic.com. Get one at console.anthropic.com.'), field('Model', model)))),
+    h('div', { class: 'span-6 stack' },
+    card('Voice', { sub: 'Works best in Google Chrome' },
       h('div', { class: 'form' },
         h('label', { class: 'switch' }, wake, h('span', null, h('b', null, 'Require the wake word “Jarvis”'), h('small', null, 'Off means every phrase it hears is treated as a command.'))),
         h('label', { class: 'switch' }, auto, h('span', null, h('b', null, 'Start listening when Jarvis opens'), h('small', null, 'Once Chrome has your microphone permission, Jarvis is hands-free on launch. Install it as an app for the best effect.'))),
@@ -45,17 +50,16 @@ export function render() {
         field('Voice', voiceSel),
         field('Speed', rate), field('Pitch', pitch),
         h('div', { class: 'btn-row' }, btn('Test voice', () => speak(`${S.get().profile.name ? S.get().profile.name + ', ' : ''}all systems are online.`), '', 'volume')))),
-    card('Claude (optional)', { cls: 'span-6', sub: 'Lets Jarvis hold real conversations and write recipes' },
-      h('div', { class: 'form' }, field('Anthropic API key', key, 'Stored only in this browser and sent only to api.anthropic.com. Get one at console.anthropic.com.'), field('Model', model))),
-    card('Your data', { cls: 'span-6', sub: 'Everything is stored on this device only' },
+    card('Your data', { sub: 'Everything is stored on this device only' },
       h('div', { class: 'form' },
         h('div', { class: 'btn-row wrap' },
           btn('Export backup', () => {
-            const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(S.get(), null, 2)], { type: 'application/json' })), download: `jarvis-backup-${new Date().toISOString().slice(0, 10)}.json` });
+            const copy = JSON.parse(JSON.stringify(S.get())); copy.settings.apiKey = ''; // never put your key in a backup file
+            const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' })), download: `jarvis-backup-${new Date().toISOString().slice(0, 10)}.json` });
             document.body.append(a); a.click(); a.remove();
           }),
           btn('Import backup', () => file.click()), file,
           btn('Load sample data', () => confirmBox('This replaces your current data with a demo. Export a backup first if you have real entries.', () => { loadSample(); toast('Sample data loaded'); }, 'Load sample')),
           btn('Erase everything', () => confirmBox('This permanently deletes all data on this device.', () => { S.reset(); toast('Everything erased'); }, 'Erase'), 'danger')),
-        h('p', { class: 'hint' }, 'Data lives in your browser’s storage. Clearing site data or switching browsers starts fresh, so export a backup now and then.'))));
+        h('p', { class: 'hint' }, 'Data lives in your browser’s storage. Clearing site data or switching browsers starts fresh, so export a backup now and then.')))));
 }

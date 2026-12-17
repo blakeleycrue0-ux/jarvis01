@@ -188,6 +188,11 @@ function onboard() {
   });
 }
 
+// ---------- install prompt & storage ----------
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installEvt = e; if (route().page === 'settings') schedule(); });
+window.addEventListener('appinstalled', () => { window.__installEvt = null; toast('Jarvis installed'); });
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
 // ---------- boot ----------
 render(true);
 tickTimers();
