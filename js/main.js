@@ -10,6 +10,7 @@ import * as money from './views/money.js';
 import * as study from './views/study.js';
 import * as recipes from './views/recipes.js';
 import * as tasks from './views/tasks.js';
+import * as calendar from './views/calendar.js';
 import * as habits from './views/habits.js';
 import * as notes from './views/notes.js';
 import * as jarvis from './views/jarvis.js';
@@ -21,6 +22,7 @@ const PAGES = [
   ['study', 'Study', 'study', study],
   ['recipes', 'Kitchen', 'recipes', recipes],
   ['tasks', 'Tasks', 'tasks', tasks],
+  ['calendar', 'Calendar', 'calendar', calendar],
   ['habits', 'Habits', 'habits', habits],
   ['notes', 'Notes', 'notes', notes],
   ['jarvis', 'Jarvis', 'jarvis', jarvis],
@@ -160,7 +162,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- onboarding ----------
 function onboard() {
   const name = input({ placeholder: 'Your first name' });
-  const cur = input({ value: '$', maxlength: 3, style: { maxWidth: '90px' } });
+  const cur = input({ value: S.get().profile.currency || '$', maxlength: 3, style: { maxWidth: '90px' } });
   const bal = input({ type: 'number', step: '0.01', placeholder: '0.00' });
   const finish = (demo) => {
     S.update((s) => {

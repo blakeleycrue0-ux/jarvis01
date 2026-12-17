@@ -7,9 +7,10 @@ import { parse } from './nlu.js';
 import { bestMatch } from './nlu.js';
 import { voice, speak, stopListening, setThinking, shutUp } from './voice.js';
 import { today, uid, greeting, relDay, fmtDate } from './util.js';
+import * as W from './weather.js';
 
 const mdy = /-US$/i.test(navigator.language || '');
-const NAV_LABEL = { dashboard: 'the dashboard', money: 'Money', study: 'Study', recipes: 'Recipes', tasks: 'Tasks', habits: 'Habits', notes: 'Notes', jarvis: 'our conversation', settings: 'Settings' };
+const NAV_LABEL = { dashboard: 'the dashboard', calendar: 'the calendar', money: 'Money', study: 'Study', recipes: 'Recipes', tasks: 'Tasks', habits: 'Habits', notes: 'Notes', jarvis: 'our conversation', settings: 'Settings' };
 export const go = (page) => { location.hash = `#/${page}`; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const name = () => S.get().profile.name;
@@ -77,7 +78,9 @@ async function execute(i, original) {
     case 'spent': return A.spentReport({ category: i.category, period: i.period, last: i.last });
     case 'budgetLeft': return A.budgetLeft();
     case 'addTask': return A.addTask(i);
-    case 'listTasks': return A.tasksReport(i.date);
+    case 'listTasks': return i.date ? A.agendaReport(i.date) : A.tasksReport();
+    case 'weather': return W.weatherReport();
+    case 'setCity': { try { const g = await W.setCity(i.city); return g ? `Got it. I'll use ${g.label} for the weather.` : `I couldn't find a place called ${i.city}.`; } catch { return "I couldn't reach the location service."; } }
     case 'done': {
       const habit = bestMatch(i.query, S.get().habits, (h) => h.name);
       const task = bestMatch(i.query, S.openTasks(), (t) => t.title);
@@ -109,7 +112,7 @@ async function execute(i, original) {
     case 'addNote': return A.addNote(i.text);
     case 'time': return `It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
     case 'date': return `It's ${new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`;
-    case 'briefing': return `${greeting()}${name() ? ', ' + name() : ''}. ` + A.briefing();
+    case 'briefing': { const w = S.get().profile.geo ? await W.getWeather() : null; return `${greeting()}${name() ? ', ' + name() : ''}. ` + (w ? `It's ${w.temp}${w.unit} and ${w.text.toLowerCase()}. ` : '') + A.briefing(); }
     case 'help': go('jarvis'); return 'I can run your money, tasks, exams, recipes, habits and notes. Try: "I spent 20 on groceries", "remind me to call mum Friday", or "when\'s my next exam". The full list is on screen.';
     case 'smalltalk': return smalltalk(i.kind);
     default: return null;
@@ -163,11 +166,12 @@ const TOOLS = [
   { name: 'plan_meal', description: 'Plan an existing recipe for a date.', input_schema: { type: 'object', properties: { recipe: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD' } }, required: ['recipe', 'date'] } },
   { name: 'log_habit', description: 'Log a habit as done today.', input_schema: { type: 'object', properties: { habit: { type: 'string' } }, required: ['habit'] } },
   { name: 'start_timer', description: 'Start a countdown timer.', input_schema: { type: 'object', properties: { seconds: { type: 'integer' }, label: { type: 'string' } }, required: ['seconds'] } },
-  { name: 'navigate', description: 'Open a page of the app.', input_schema: { type: 'object', properties: { page: { type: 'string', enum: ['dashboard', 'money', 'study', 'recipes', 'tasks', 'habits', 'notes', 'jarvis', 'settings'] } }, required: ['page'] } },
+  { name: 'navigate', description: 'Open a page of the app.', input_schema: { type: 'object', properties: { page: { type: 'string', enum: ['dashboard', 'calendar', 'money', 'study', 'recipes', 'tasks', 'habits', 'notes', 'jarvis', 'settings'] } }, required: ['page'] } },
+  { name: 'get_weather', description: 'Current weather and today\'s forecast for the user\'s saved city.', input_schema: { type: 'object', properties: {} } },
   { name: 'get_overview', description: 'Fresh snapshot of the user\'s data (balance, tasks, exams, habits, meals).', input_schema: { type: 'object', properties: {} } },
 ];
 
-function runTool(n, a) {
+async function runTool(n, a) {
   switch (n) {
     case 'add_transaction': return A.addTransaction(a);
     case 'add_task': return A.addTask(a);
@@ -180,6 +184,7 @@ function runTool(n, a) {
     case 'log_habit': return A.logHabit(a.habit) || `No habit matches "${a.habit}".`;
     case 'start_timer': return A.addTimer(a.seconds, a.label);
     case 'navigate': go(a.page); return `Opened ${a.page}.`;
+    case 'get_weather': return W.weatherReport();
     case 'get_overview': return JSON.stringify(A.snapshot());
     default: return 'Unknown tool.';
   }
@@ -228,7 +233,9 @@ async function llm(text) {
       const uses = data.content.filter((b) => b.type === 'tool_use');
       if (data.stop_reason !== 'tool_use' || !uses.length) return textOut || 'Done.';
       msgs.push({ role: 'assistant', content: data.content });
-      msgs.push({ role: 'user', content: uses.map((u) => { let out; try { out = runTool(u.name, u.input || {}); } catch (e) { out = 'Error: ' + e.message; } return { type: 'tool_result', tool_use_id: u.id, content: String(out) }; }) });
+      const results = [];
+      for (const u of uses) { let out; try { out = await runTool(u.name, u.input || {}); } catch (e) { out = 'Error: ' + e.message; } results.push({ type: 'tool_result', tool_use_id: u.id, content: String(out) }); }
+      msgs.push({ role: 'user', content: results });
     }
     return 'That took more steps than I expected. Check the dashboard to see what went through.';
   } catch (e) {

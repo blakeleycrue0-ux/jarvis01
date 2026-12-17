@@ -26,6 +26,7 @@ const P = {
   cart: '<path d="M3.5 4.5h2.2l1.8 10h9.3l1.7-7H7"/><circle cx="9.5" cy="19" r="1.2"/><circle cx="16.5" cy="19" r="1.2"/>',
   arrowUp: '<path d="M7 17 17 7M9 7h8v8"/>',
   arrowDown: '<path d="M7 7l10 10M17 9v8H9"/>',
+  calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
 };
 

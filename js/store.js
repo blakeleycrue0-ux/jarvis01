@@ -7,9 +7,14 @@ export const CATEGORIES = ['Groceries', 'Eating out', 'Transport', 'Bills & rent
 export const INCOME_CATEGORIES = ['Job', 'Allowance', 'Gift', 'Other'];
 export const MODELS = ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'];
 
+const LOCALE = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
+const REGION = (LOCALE.split('-')[1] || 'US').toUpperCase();
+const GUESS_LANG = /^en-/i.test(LOCALE) ? LOCALE : 'en-US';
+const GUESS_CUR = REGION === 'GB' ? '£' : ['IE', 'DE', 'FR', 'ES', 'IT', 'NL', 'PT', 'BE', 'AT', 'FI', 'GR'].includes(REGION) ? '€' : '$';
+
 export const defaults = () => ({
   v: 1,
-  profile: { name: '', currency: '$', startingBalance: 0, monthlyBudget: 0, goalName: '', goalTarget: 0, onboarded: false },
+  profile: { name: '', currency: GUESS_CUR, startingBalance: 0, monthlyBudget: 0, goalName: '', goalTarget: 0, onboarded: false, city: '', geo: null },
   transactions: [],   // { id, date, amount (always positive), type:'expense'|'income', category, note }
   budgets: {},        // category -> monthly limit
   tasks: [],          // { id, title, due, priority:0|1|2, done, doneAt, created }
@@ -25,7 +30,7 @@ export const defaults = () => ({
   settings: {
     apiKey: '', model: MODELS[0],
     wake: true, speak: 'voice', // 'voice' = speak replies to spoken commands, 'always', 'never'
-    voice: '', rate: 1.02, pitch: 0.92, lang: 'en-US', autoListen: false,
+    voice: '', rate: 1.02, pitch: 0.92, lang: GUESS_LANG, autoListen: false, units: REGION === 'US' ? 'f' : 'c',
   },
 });
 

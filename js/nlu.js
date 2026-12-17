@@ -114,9 +114,10 @@ export function bestMatch(query, items, key = (x) => x) {
 const NAV = {
   dashboard: /^(dashboard|home|overview|main|start)$/,
   money: /^(money|finances?|finance|budget|spending|bank|cash|wallet)$/,
-  study: /^(study|studies|exams?|school|uni|university|revision|timetable)$/,
+  study: /^(study|studies|exams?|school|uni|university|revision)$/,
   recipes: /^(recipes?|food|cooking|kitchen|meals?|meal plan|cookbook)$/,
-  tasks: /^(tasks?|to-?dos?|to do|to do list|todo list|tasks list|planner|reminders?)$/,
+  tasks: /^(tasks?|to-?dos?|to do|to do list|todo list|tasks list|reminders?)$/,
+  calendar: /^(calendar|agenda|schedule|diary|planner|timetable|month)$/,
   habits: /^(habits?|routines?|streaks?)$/,
   notes: /^(notes?|notebook|notepad|journal)$/,
   jarvis: /^(jarvis|chat|conversation|assistant)$/,
@@ -267,6 +268,10 @@ export function parse(raw, now = new Date(), opts = {}) {
       || (m = t.match(/^(?:jot down|write down|make a note of)[:,]?\s*(?:that )?(.+)$/))) {
     return { type: 'addNote', text: cap(clean(m[1])) };
   }
+
+  // --- weather & location
+  if ((m = t.match(/^(?:set|change|update) (?:my )?(?:city|location|town)(?: to)? (.+)$/)) || (m = t.match(/^(?:i live in|i'm in|i am in|my (?:city|location|town) is) (.+)$/))) return { type: 'setCity', city: clean(m[1]).replace(/\b[a-z]/g, (c) => c.toUpperCase()) };
+  if (/\b(weather|forecast|temperature|is it (?:raining|cold|hot|warm|snowing|sunny)|will it rain|do i need an? (?:umbrella|coat|jacket)|how (?:cold|hot|warm) is it)\b/.test(t)) return { type: 'weather', tomorrow: /tomorrow/.test(t) };
 
   // --- time & info
   if (/\bwhat(?:'s| is) (?:the )?time\b|\bwhat time is it\b|\bcurrent time\b|\btell me the time\b/.test(t)) return { type: 'time' };

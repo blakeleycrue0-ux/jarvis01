@@ -98,6 +98,19 @@ export function tasksReport(date) {
   return `You have ${tasks.length} ${date ? 'due ' + label : 'open'}: ${list(top)}${tasks.length > 5 ? ', and more' : ''}.`;
 }
 
+export function agendaReport(date = today()) {
+  const isToday = date === today();
+  const label = isToday ? 'today' : relDay(date).toLowerCase();
+  const tasks = S.openTasks().filter((t) => t.due && (isToday ? t.due <= date : t.due === date));
+  const exams = st().exams.filter((e) => e.date === date);
+  const dinner = st().recipes.find((r) => r.id === st().mealPlan[date]);
+  const bits = [];
+  exams.forEach((e) => bits.push(`${e.subject} exam${e.time ? ' at ' + e.time : ''}`));
+  if (tasks.length) bits.push(`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}: ${list(tasks.slice(0, 4).map((t) => t.title))}`);
+  if (dinner) bits.push(`dinner is ${dinner.name}`);
+  return bits.length ? `For ${label}: ${list(bits)}.` : `Nothing scheduled ${label}. Clear skies.`;
+}
+
 // ---------- study ----------
 export function addExam({ subject, date, time = '', location = '' }) {
   if (!date) return `When is the ${subject || ''} exam?`.replace('  ', ' ');

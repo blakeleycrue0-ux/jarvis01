@@ -43,7 +43,17 @@ const cases = [
   ['stop listening', { type: 'sleep' }],
   ['brief me', { type: 'briefing' }],
   ['how are my habits', { type: 'habitStatus' }],
+  ["what's the weather like", { type: 'weather' }],
+  ['will it rain tomorrow', { type: 'weather', tomorrow: true }],
+  ['set my city to manchester', { type: 'setCity', city: 'Manchester' }],
+  ['I live in New York', { type: 'setCity', city: 'New York' }],
+  ['open the calendar', { type: 'nav', page: 'calendar' }],
+  ["what's on tomorrow", { type: 'listTasks' }],
+  ['I paid 15 for the bus', { type: 'expense', amount: 15, category: 'Transport' }],
+  ['please add a task to book the dentist next week', { type: 'addTask', title: 'Book the dentist' }],
+  ['hey jarvis', { type: 'wake' }],
   ['write an essay about the roman empire', null],
+  ['explain how photosynthesis works', null],
 ];
 let fail = 0;
 for (const [txt, want] of cases) {

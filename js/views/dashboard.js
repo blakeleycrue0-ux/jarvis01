@@ -4,6 +4,7 @@ import * as A from '../actions.js';
 import { card, linkBtn, sparkline, meter, empty, bars } from '../ui.js';
 import { mountOrb } from '../orb.js';
 import { voice, toggleListening } from '../voice.js';
+import { getWeather } from '../weather.js';
 import { taskRow, addTaskForm, habitDots, groceryRow, daysToGo } from './shared.js';
 
 export function render() {
@@ -34,6 +35,12 @@ function hero(s) {
   const dinner = s.recipes.find((r) => r.id === s.mealPlan[today()]);
   if (dinner) bits.push(`${dinner.name} tonight`);
 
+  const wx = h('p', { class: 'weather' });
+  if (s.profile.geo) {
+    wx.textContent = s.profile.geo.label.split(',')[0];
+    getWeather().then((w) => { if (w) wx.textContent = `${w.label.split(',')[0]}  ·  ${w.temp}${w.unit} ${w.text}  ·  H ${w.hi}°  L ${w.lo}°${w.rain >= 40 ? `  ·  ${w.rain}% rain` : ''}`; });
+  } else wx.append(h('a', { href: '#/settings' }, 'Add your city for live weather'));
+
   const canvas = h('canvas', { class: 'orb', 'aria-hidden': 'true' });
   const status = h('p', { class: 'orb-status' });
   const upd = () => {
@@ -50,7 +57,7 @@ function hero(s) {
       h('p', { class: 'eyebrow' }, `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`),
       clock,
       h('h1', null, `${greeting()}${s.profile.name ? ', ' + s.profile.name : ''}.`),
-      h('p', { class: 'brief' }, bits.length ? bits.join('  ·  ') : 'A clear board. Say “Jarvis” and tell me what to add.')),
+      h('p', { class: 'brief' }, bits.length ? bits.join('  ·  ') : 'A clear board. Say “Jarvis” and tell me what to add.'), wx),
     h('button', { class: 'hero-orb', onclick: () => toggleListening(), 'aria-label': 'Toggle voice listening' }, canvas, status));
 }
 

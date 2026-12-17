@@ -1,6 +1,7 @@
 import { h } from '../util.js';
 import * as S from '../store.js';
 import { listVoices, speak, voice } from '../voice.js';
+import { setCity } from '../weather.js';
 import { loadSample } from '../sample.js';
 import { card, btn, field, input, select, modal, confirmBox, toast } from '../ui.js';
 
@@ -10,6 +11,8 @@ export function render() {
   const set = (fn) => S.update(fn, { silent: true });
 
   const name = input({ value: p.name, placeholder: 'What should I call you?', oninput: (e) => set((x) => { x.profile.name = e.target.value; }) });
+  const city = input({ value: p.city || '', placeholder: 'e.g. Manchester', 'data-key': 'city' });
+  const units = select([['c', 'Celsius'], ['f', 'Fahrenheit']], st.units, { onchange: (e) => set((x) => { x.settings.units = e.target.value; }) });
   const cur = input({ value: p.currency, maxlength: 3, style: { maxWidth: '90px' }, oninput: (e) => set((x) => { x.profile.currency = e.target.value || '$'; }) });
 
   const voices = listVoices().filter((v) => /^en/i.test(v.lang));
@@ -30,7 +33,9 @@ export function render() {
   } });
 
   return h('div', { class: 'grid' },
-    card('You', { cls: 'span-6' }, h('div', { class: 'form two' }, field('Name', name), field('Currency symbol', cur))),
+    card('You', { cls: 'span-6' }, h('div', { class: 'form two' }, field('Name', name), field('Currency symbol', cur),
+      field('City (for weather)', city, p.geo ? `Using ${p.geo.label}` : 'Weather by Open-Meteo, no account needed'), field('Units', units)),
+      h('div', { class: 'btn-row', style: { marginTop: '14px' } }, btn('Save city', async () => { const g = await setCity(city.value.trim()).catch(() => null); toast(g ? `Weather set to ${g.label}` : 'Could not find that place'); }))),
     card('Voice', { cls: 'span-6', sub: 'Works best in Google Chrome' },
       h('div', { class: 'form' },
         h('label', { class: 'switch' }, wake, h('span', null, h('b', null, 'Require the wake word “Jarvis”'), h('small', null, 'Off means every phrase it hears is treated as a command.'))),
