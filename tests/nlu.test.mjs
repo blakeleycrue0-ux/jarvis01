@@ -1,0 +1,59 @@
+import { parse, parseDate } from '../js/nlu.js';
+import assert from 'node:assert/strict';
+const now = new Date(2026, 11, 17, 22, 0); // Thu 17 Dec 2026
+const p = (s) => parse(s, now);
+const cases = [
+  ['I spent 20 on groceries', { type: 'expense', amount: 20, category: 'Groceries' }],
+  ['spent $15.50 at Starbucks', { type: 'expense', amount: 15.5, category: 'Eating out' }],
+  ['Jarvis, I paid 800 for rent', { type: 'expense', amount: 800, category: 'Bills & rent' }],
+  ['bought a jacket for 60 dollars', { type: 'expense', amount: 60, category: 'Shopping' }],
+  ['add an expense of 12 for lunch', { type: 'expense', amount: 12, category: 'Eating out' }],
+  ['I got paid 500', { type: 'income', amount: 500 }],
+  ['I received 40 from my aunt as a gift', { type: 'income', amount: 40, category: 'Gift' }],
+  ["what's my balance", { type: 'balance' }],
+  ['how much money do I have', { type: 'balance' }],
+  ['how much have I spent on food this month', { type: 'spent', category: 'Groceries' }],
+  ['add task buy milk tomorrow', { type: 'addTask', title: 'Buy milk' }],
+  ['remind me to call mum on friday', { type: 'addTask', title: 'Call mum' }],
+  ['I need to finish my essay urgent', { type: 'addTask', title: 'Finish my essay', priority: 2 }],
+  ['add chemistry revision to my to-do list', { type: 'addTask', title: 'Chemistry revision' }],
+  ['I have a chemistry exam on 12 January at 9am', { type: 'addExam', subject: 'chemistry', date: '2027-01-12', time: '09:00' }],
+  ['add exam maths on friday', { type: 'addExam', subject: 'maths', date: '2026-12-18' }],
+  ["when's my next exam", { type: 'nextExam' }],
+  ['mark buy milk as done', { type: 'done', query: 'buy milk' }],
+  ['I finished my essay', { type: 'done', query: 'essay' }],
+  ['add eggs and bread to the shopping list', { type: 'addGrocery' }],
+  ["what's for dinner", { type: 'dinner' }],
+  ['plan lasagna for dinner on saturday', { type: 'planMeal', name: 'lasagna', date: '2026-12-19' }],
+  ['add recipe chicken curry', { type: 'addRecipe', name: 'Chicken curry' }],
+  ['how do I make pancakes', { type: 'readRecipe', name: 'pancakes' }],
+  ['take a note: call the bank about the card', { type: 'addNote' }],
+  ['remember that the wifi password is on the fridge', { type: 'addTask' }],
+  ['set a timer for 10 minutes', { type: 'timer', seconds: 600 }],
+  ['remind me in 5 minutes to check the oven', { type: 'timer', seconds: 300, label: 'check the oven' }],
+  ['start a focus session for 45 minutes on biology', { type: 'focus', minutes: 45, subject: 'biology' }],
+  ['go to money', { type: 'nav', page: 'money' }],
+  ['show me my tasks', { type: 'nav', page: 'tasks' }],
+  ['open settings', { type: 'nav', page: 'settings' }],
+  ["what's on my to-do list today", { type: 'listTasks' }],
+  ["what time is it", { type: 'time' }],
+  ["what can you do", { type: 'help' }],
+  ['hello', { type: 'smalltalk' }],
+  ['good morning', { type: 'smalltalk' }],
+  ['stop listening', { type: 'sleep' }],
+  ['brief me', { type: 'briefing' }],
+  ['how are my habits', { type: 'habitStatus' }],
+  ['write an essay about the roman empire', null],
+];
+let fail = 0;
+for (const [txt, want] of cases) {
+  const got = p(txt);
+  try {
+    if (want === null) assert.equal(got, null);
+    else { assert.ok(got, 'no intent'); for (const [k, v] of Object.entries(want)) assert.equal(got[k], v, `${k}`); }
+  } catch (e) { fail++; console.log('FAIL', JSON.stringify(txt), '→', JSON.stringify(got), '|', e.message); }
+}
+assert.equal(parseDate('on friday', now).date, '2026-12-18');
+assert.equal(parseDate('in 2 weeks', now).date, '2026-12-31');
+console.log(fail ? `${fail} failed` : `all ${cases.length} passed`);
+process.exit(fail ? 1 : 0);
