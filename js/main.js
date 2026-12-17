@@ -114,7 +114,30 @@ function render(forceEnter = false) {
     if (n && n !== act) { n.focus(); if (caret && n.setSelectionRange) try { n.setSelectionRange(...caret); } catch { /* not text */ } }
   }
   lastPage = page;
+  requestAnimationFrame(fitDash);
+  setTimeout(fitDash, 450);
 }
+
+// On roomy screens the dashboard fills the viewport exactly; hide whatever rows don't fit so nothing is cut mid-row.
+const FIT = matchMedia('(min-width: 1181px) and (min-height: 860px)');
+function fitDash() {
+  const cards = $$('.dash > .card');
+  cards.forEach((c) => $$('[data-hid]', c).forEach((e) => { e.removeAttribute('hidden'); e.removeAttribute('data-hid'); }));
+  if (!FIT.matches || route().page !== 'dashboard') return;
+  cards.forEach((c) => {
+    const items = $$('.row, .exam, .cat', c);
+    const soft = $$('.week, .spark', c); // decorative extras go first
+    let i = items.length;
+    while (c.scrollHeight > c.clientHeight + 1) {
+      const el = soft.find((x) => !x.hasAttribute('hidden')) || (i > 1 ? items[--i] : null);
+      if (!el) break;
+      el.setAttribute('hidden', ''); el.setAttribute('data-hid', '1');
+    }
+  });
+}
+let rz;
+window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(fitDash, 120); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitDash());
 
 const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => render(false)); };
 S.subscribe(schedule);
