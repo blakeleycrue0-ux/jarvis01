@@ -5,6 +5,8 @@ import { setCity } from '../weather.js';
 import { loadSample } from '../sample.js';
 import { card, btn, field, input, select, modal, confirmBox, toast } from '../ui.js';
 
+const ELEVEN_VOICES = [['JBFqnCBsd6RMkjVDRZzb', 'George (British, warm)']];
+
 export function render() {
   const s = S.get();
   const p = s.profile, st = s.settings;
@@ -27,9 +29,22 @@ export function render() {
   const key = input({ type: 'password', value: st.apiKey, placeholder: 'sk-ant-…', autocomplete: 'off', oninput: (e) => set((x) => { x.settings.apiKey = e.target.value.trim(); }) });
   const model = select(S.MODELS.map((m) => [m, m]), st.model, { onchange: (e) => set((x) => { x.settings.model = e.target.value; }) });
 
+  const engine = select([['browser', 'Built-in browser voice (free)'], ['eleven', 'ElevenLabs (natural, needs a key)']], st.voiceProvider, { onchange: (e) => S.update((x) => { x.settings.voiceProvider = e.target.value; }) });
+  const elKey = input({ type: 'password', value: st.elevenKey, placeholder: 'sk_…', autocomplete: 'off', oninput: (e) => set((x) => { x.settings.elevenKey = e.target.value.trim(); }) });
+  const elVoice = select([...ELEVEN_VOICES, ...(ELEVEN_VOICES.some((v) => v[0] === st.elevenVoice) ? [] : [[st.elevenVoice, st.elevenVoice]])], st.elevenVoice, { onchange: (e) => set((x) => { x.settings.elevenVoice = e.target.value; }) });
+  const loadEl = async () => {
+    try {
+      const r = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': S.get().settings.elevenKey } });
+      if (!r.ok) throw new Error(r.status === 401 ? 'ElevenLabs rejected the key.' : `ElevenLabs error ${r.status}.`);
+      const list = (await r.json()).voices || [];
+      elVoice.replaceChildren(...list.map((v) => h('option', { value: v.voice_id, selected: v.voice_id === S.get().settings.elevenVoice }, v.name + (v.labels && v.labels.accent ? ` (${v.labels.accent})` : ''))));
+      toast(`${list.length} voices loaded`);
+    } catch (e) { toast(e.message || 'Could not load voices'); }
+  };
+
   const file = h('input', { type: 'file', accept: 'application/json', style: { display: 'none' }, onchange: async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { const data = JSON.parse(await f.text()); const key = S.get().settings.apiKey; data.settings = { ...(data.settings || {}), apiKey: (data.settings && data.settings.apiKey) || key }; S.replaceAll(data); toast('Backup restored'); } catch { toast('That file is not a Jarvis backup'); }
+    try { const data = JSON.parse(await f.text()); const cur = S.get().settings; data.settings = { ...(data.settings || {}), apiKey: (data.settings && data.settings.apiKey) || cur.apiKey, elevenKey: (data.settings && data.settings.elevenKey) || cur.elevenKey }; S.replaceAll(data); toast('Backup restored'); } catch { toast('That file is not a Jarvis backup'); }
   } });
 
   return h('div', { class: 'grid' },
@@ -47,14 +62,17 @@ export function render() {
         h('label', { class: 'switch' }, auto, h('span', null, h('b', null, 'Start listening when Jarvis opens'), h('small', null, 'Once Chrome has your microphone permission, Jarvis is hands-free on launch. Install it as an app for the best effect.'))),
         field('Recognition language', lang),
         field('Jarvis speaks replies', speakMode),
-        field('Voice', voiceSel),
-        field('Speed', rate), field('Pitch', pitch),
-        h('div', { class: 'btn-row' }, btn('Test voice', () => speak(`${S.get().profile.name ? S.get().profile.name + ', ' : ''}all systems are online.`), '', 'volume')))),
+        field('Voice engine', engine),
+        st.voiceProvider === 'eleven'
+          ? [field('ElevenLabs API key', elKey, 'Stored only in this browser and sent only to api.elevenlabs.io. If it fails, Jarvis falls back to the built-in voice.'),
+             field('ElevenLabs voice', elVoice), h('div', { class: 'btn-row' }, btn('Load my voices', loadEl, 'sm'))]
+          : [field('Voice', voiceSel), field('Speed', rate), field('Pitch', pitch)],
+        h('div', { class: 'btn-row' }, btn('Test voice', async () => { await speak(`${S.get().profile.name ? S.get().profile.name + ', ' : ''}all systems are online.`); if (voice.ttsError) toast(voice.ttsError + ' Using the built-in voice.'); }, '', 'volume')))),
     card('Your data', { sub: 'Everything is stored on this device only' },
       h('div', { class: 'form' },
         h('div', { class: 'btn-row wrap' },
           btn('Export backup', () => {
-            const copy = JSON.parse(JSON.stringify(S.get())); copy.settings.apiKey = ''; // never put your key in a backup file
+            const copy = JSON.parse(JSON.stringify(S.get())); copy.settings.apiKey = ''; copy.settings.elevenKey = ''; // never put your key in a backup file
             const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' })), download: `jarvis-backup-${new Date().toISOString().slice(0, 10)}.json` });
             document.body.append(a); a.click(); a.remove();
           }),
