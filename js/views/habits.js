@@ -1,4 +1,5 @@
 import { h, today, addDays, fromYmd, uid } from '../util.js';
+import { num, dots, countDots } from '../dots.js';
 import * as S from '../store.js';
 import * as A from '../actions.js';
 import { card, btn, iconBtn, empty, confirmBox } from '../ui.js';
@@ -16,9 +17,9 @@ export function render() {
   const rate = s.habits.length ? Math.round(s.habits.reduce((a, x) => a + Array.from({ length: 7 }, (_, i) => (x.log[addDays(today(), -i)] ? 1 : 0)).reduce((p, c) => p + c, 0), 0) / (s.habits.length * 7) * 100) : 0;
 
   return h('div', { class: 'grid' },
-    h('section', { class: 'card span-4 kpi' }, h('span', { class: 'eyebrow' }, 'Today'), h('div', { class: 'big' }, `${doneToday}/${s.habits.length}`)),
-    h('section', { class: 'card span-4 kpi' }, h('span', { class: 'eyebrow' }, '7-day consistency'), h('div', { class: 'big' }, rate + '%')),
-    h('section', { class: 'card span-4 kpi' }, h('span', { class: 'eyebrow' }, 'Best streak'), h('div', { class: 'big' }, (s.habits.length ? Math.max(...s.habits.map(A.streak)) : 0) + ' days')),
+    h('section', { class: 'card span-4 kpi' }, h('span', { class: 'eyebrow' }, 'Today'), h('div', { class: 'big dm-big' }, num(`${doneToday}/${s.habits.length}`, { anim: true }))),
+    h('section', { class: 'card span-4 kpi' }, h('span', { class: 'eyebrow' }, '7-day consistency'), h('div', { class: 'big dm-big' }, num(rate + '%', { anim: true }))),
+    h('section', { class: 'card span-4 kpi' }, h('span', { class: 'eyebrow' }, 'Best streak'), h('div', { class: 'big dm-big' }, num(s.habits.length ? Math.max(...s.habits.map(A.streak)) : 0, { anim: true }), h('span', { class: 'unit' }, 'days'))),
     card('Habits', { cls: 'span-12', sub: 'Tap a day to toggle it' },
       s.habits.length ? h('div', { class: 'habit-table' },
         h('div', { class: 'habit-row head' }, h('span'), h('div', { class: 'dots lbl' }, head), h('span')),

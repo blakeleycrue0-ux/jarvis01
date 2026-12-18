@@ -1,4 +1,5 @@
 import { h, today, addDays, relDay, fmtDate, sum, countUp } from '../util.js';
+import { num, dots, countDots } from '../dots.js';
 import * as S from '../store.js';
 import * as A from '../actions.js';
 import { card, btn, iconBtn, bars, meter, empty, modal, field, input, select, toast } from '../ui.js';
@@ -12,8 +13,8 @@ export function render() {
   const bal = S.balance();
   const rate = ms.income ? Math.round(((ms.income - ms.spent) / ms.income) * 100) : null;
 
-  const balEl = h('div', { class: 'big' });
-  requestAnimationFrame(() => countUp(balEl, bal, (n) => S.money(n)));
+  const balEl = h('div', { class: 'big dm-big', role: 'text' });
+  requestAnimationFrame(() => countDots(balEl, bal, (n) => S.money(n)));
 
   const days = Array.from({ length: 30 }, (_, i) => addDays(today(), i - 29));
   const daily = days.map((d) => sum(s.transactions.filter((t) => t.type === 'expense' && t.date === d), (t) => t.amount));
@@ -34,7 +35,7 @@ export function render() {
       goalCard(s), topCats(ms)));
 }
 
-const kpi = (k, v, cls = '') => h('section', { class: `card span-3 kpi ${cls}` }, h('span', { class: 'eyebrow' }, k), h('div', { class: 'big' }, v));
+const kpi = (k, v, cls = '') => h('section', { class: `card span-3 kpi ${cls}` }, h('span', { class: 'eyebrow' }, k), h('div', { class: 'big dm-big' }, num(v, { anim: true })));
 
 function budgetBlock(s, ms) {
   const bud = s.profile.monthlyBudget;
@@ -57,7 +58,7 @@ function goalCard(s) {
   const have = Math.max(0, S.balance());
   const pct = Math.min(100, (have / goalTarget) * 100);
   return card(goalName || 'Savings goal', { action: iconBtn('edit', 'Edit goal', () => budgetModal(), 'ghost') },
-    h('div', { class: 'goal' }, h('b', null, Math.round(pct) + '%'), h('span', { class: 'row-s' }, `${S.money(have, { decimals: 0 })} of ${S.money(goalTarget, { decimals: 0 })}`)),
+    h('div', { class: 'goal' }, h('b', { class: 'dm-big' }, num(Math.round(pct) + '%', { anim: true })), h('span', { class: 'row-s' }, `${S.money(have, { decimals: 0 })} of ${S.money(goalTarget, { decimals: 0 })}`)),
     meter(pct));
 }
 
