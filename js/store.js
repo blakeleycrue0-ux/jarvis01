@@ -32,7 +32,7 @@ export const defaults = () => ({
   settings: {
     apiKey: '', model: MODELS[0],
     wake: true, speak: 'voice', // 'voice' = speak replies to spoken commands, 'always', 'never'
-    voice: '', rate: 1.02, pitch: 0.92, lang: GUESS_LANG, autoListen: true, units: REGION === 'US' ? 'f' : 'c',
+    voice: '', rate: 1.02, pitch: 0.92, lang: GUESS_LANG, autoListen: true, cameraOn: false, units: REGION === 'US' ? 'f' : 'c',
     voiceProvider: 'browser', elevenKey: '', elevenVoice: 'JBFqnCBsd6RMkjVDRZzb', elevenModel: 'eleven_flash_v2_5',
     sideHidden: false, visionGreet: true, visionUnknown: false, visionBrief: true,
   },

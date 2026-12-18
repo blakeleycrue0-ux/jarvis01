@@ -24,6 +24,14 @@ const video = h('video', { class: 'cam-video', playsinline: true, muted: true, a
 video.muted = true;
 const overlay = h('canvas', { class: 'cam-overlay', 'aria-hidden': 'true' });
 export const stage = h('div', { class: 'cam-stage' }, video, overlay);
+/** Reopen the camera at start-up if it was on, but only when the browser already allows it (no surprise prompt). */
+export async function resumeCamera() {
+  if (!S.get().settings.cameraOn || cam.on) return;
+  try {
+    const q = await navigator.permissions.query({ name: 'camera' });
+    if (q.state === 'granted') startCamera();
+  } catch { /* permissions API missing: wait for the user */ }
+}
 export const attach = () => { if (cam.on) video.play().catch(() => {}); };
 
 // ---------- models ----------
@@ -66,12 +74,15 @@ async function openCamera() {
   video.srcObject = stream;
   await video.play().catch(() => {});
   cam.on = true; cam.loading = false; cam.status = 'Loading the face models…'; emit();
+  if (!S.get().settings.cameraOn) S.update((x) => { x.settings.cameraOn = true; }, { silent: true });
   loadModels().then(() => { cam.ready = true; cam.status = ''; emit(); loop(); })
     .catch((e) => { cam.error = `The face models didn't load: ${e.message}`; cam.status = ''; emit(); });
   return true;
 }
 
+/** Turn the camera off for good (until the user turns it on again). */
 export function stopCamera() {
+  if (S.get().settings.cameraOn) S.update((x) => { x.settings.cameraOn = false; }, { silent: true });
   if (!cam.on && !stream && !cam.loading) return;
   clearTimeout(timer);
   if (stream) stream.getTracks().forEach((t) => t.stop());

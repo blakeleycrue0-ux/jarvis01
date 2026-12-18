@@ -16,7 +16,7 @@ import * as habits from './views/habits.js';
 import * as notes from './views/notes.js';
 import * as jarvis from './views/jarvis.js';
 import * as vision from './views/vision.js';
-import { stopCamera, startCamera } from './vision.js';
+import { startCamera, resumeCamera, cam as camState, onChange as onCam } from './vision.js';
 import * as settings from './views/settings.js';
 
 const PAGES = [
@@ -49,7 +49,9 @@ const side = h('aside', { class: 'side' },
   h('div', { class: 'side-foot' }, navLinks[PAGES.length]));
 
 const sideOpen = h('button', { class: 'side-open', type: 'button', title: 'Show sidebar (Alt+B)', 'aria-label': 'Show sidebar', onclick: () => setSide(false) }, icon('panel', 17));
-const top = h('header', { class: 'top' }, h('div', { class: 'top-l' }, sideOpen, titleEl, dateEl), h('div', { class: 'top-r' }, timersEl));
+const camChip = h('button', { class: 'cam-chip', type: 'button', hidden: true, title: 'Camera is on. Click to open Vision.', onclick: () => { location.hash = '#/vision'; } }, h('i'), 'Camera');
+onCam(() => { camChip.hidden = !camState.on; });
+const top = h('header', { class: 'top' }, h('div', { class: 'top-l' }, sideOpen, titleEl, dateEl), h('div', { class: 'top-r' }, camChip, timersEl));
 
 // ---------- sidebar (can be hidden; remembered) ----------
 function setSide(hidden) { S.update((s) => { s.settings.sideHidden = !!hidden; }); }
@@ -95,7 +97,7 @@ function render(forceEnter = false) {
   view.replaceChildren(el);
   document.body.dataset.page = page;
   document.body.classList.toggle('side-off', !!S.get().settings.sideHidden);
-  if (page !== 'vision') stopCamera(); else if (entering) startCamera();
+  if (page === 'vision' && entering) startCamera();
   titleEl.textContent = entry[1];
   dateEl.textContent = fmtDate(today(), { year: true });
   navLinks.forEach((a) => a.classList.toggle('on', a.dataset.page === page));
@@ -225,6 +227,7 @@ function askMic() {
 const micAsked = (() => { try { return localStorage.getItem('jarvis.micAsked') === '1'; } catch { return true; } })();
 if (S.get().profile.onboarded) {
   if (S.get().settings.autoListen && voice.supported) setTimeout(askMic, 800);
+  setTimeout(resumeCamera, 1200);
   if (!micAsked) {
     const once = () => { removeEventListener('pointerdown', once, true); removeEventListener('keydown', once, true); askMic(); };
     addEventListener('pointerdown', once, true); addEventListener('keydown', once, true);
