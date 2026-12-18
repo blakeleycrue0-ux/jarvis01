@@ -27,10 +27,13 @@ export const defaults = () => ({
   notes: [],          // { id, title, body, updated }
   timers: [],         // { id, label, end }
   chat: [],           // { role:'user'|'jarvis', text, t }
+  people: [],         // { id, name, owner, facts:[{t,text}], descriptors:[[128 numbers]], thumb, first, last, seen, greeted } (face data never leaves this device)
+  faceLog: [],        // { pid, name, t } who was seen when
   settings: {
     apiKey: '', model: MODELS[0],
     wake: true, speak: 'voice', // 'voice' = speak replies to spoken commands, 'always', 'never'
     voice: '', rate: 1.02, pitch: 0.92, lang: GUESS_LANG, autoListen: false, units: REGION === 'US' ? 'f' : 'c',
+    sideHidden: false, visionGreet: true, visionUnknown: false, visionBrief: true,
   },
 });
 

@@ -107,6 +107,9 @@ export function startListening() {
   return true;
 }
 
+/** Accept the next phrase without a wake word (e.g. after Jarvis asked a question). */
+export function arm(ms = 12000) { if (wanted) { armedUntil = Date.now() + ms; emit(); } }
+
 export function stopListening() {
   wanted = false; armedUntil = 0; voice.interim = '';
   try { rec && rec.stop(); } catch { /* ignore */ }

@@ -122,7 +122,13 @@ const NAV = {
   notes: /^(notes?|notebook|notepad|journal)$/,
   jarvis: /^(jarvis|chat|conversation|assistant)$/,
   settings: /^(settings?|preferences|options|setup)$/,
+  vision: /^(vision|camera|webcam|people|faces?|face recognition|face id|friends|who i know)$/,
 };
+
+const NOT_NAMES = new Set(('a an the my your our his her their so very great good nice awesome amazing not it here there fine ok okay done ready late tired hungry right wrong true cool funny weird strange nothing something everything what who how why when where broken perfect beautiful correct wrong me you him them us this that one two three').split(' '));
+const titleCase = (n) => n.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+const NAME = "([a-z][a-z'-]{1,20}(?: [a-z][a-z'-]{1,20})?)";
+const okName = (n) => n && !n.split(' ').some((w) => NOT_NAMES.has(w));
 
 // ---------- main parser ----------
 export function parse(raw, now = new Date(), opts = {}) {
@@ -138,6 +144,31 @@ export function parse(raw, now = new Date(), opts = {}) {
   if (/^(stop listening|go to sleep|sleep|mute( yourself)?|be quiet|shut up|silence|that's all|that will be all|goodnight|good night)$/.test(t)) return { type: 'sleep' };
   if (/^(stop|cancel|never ?mind|forget it|nothing)$/.test(t)) return { type: 'cancel' };
   if (/^(clear|reset|wipe) (the |my )?(chat|conversation|history)$/.test(t)) return { type: 'clearChat' };
+
+  // --- sidebar
+  if ((m = t.match(/^(hide|close|collapse|remove|get rid of|minimi[sz]e|show|open|bring back|expand|toggle|unhide)(?: the| my)? (?:side ?bar|side menu|side panel|menu|navigation)(?: bar)?$/))) {
+    return { type: 'sidebar', show: /^(show|open|bring back|expand|unhide)$/.test(m[1]) ? true : m[1] === 'toggle' ? null : false };
+  }
+
+  // --- camera & faces
+  if ((m = t.match(/^(?:turn|switch) (on|off) (?:the |your )?(?:camera|webcam|eyes|vision)$/)) || (m = t.match(/^(open|start|stop|close|enable|disable) (?:the |your )?(?:camera|webcam)$/))) return { type: 'camera', on: /^(on|open|start|enable)$/.test(m[1]) };
+  if (/^stop (?:looking|watching)$/.test(t)) return { type: 'camera', on: false };
+  if (/\b(?:hello|hi|hey|greet|welcome)\b.*\b(?:my|our)\s+(?:friends?|mates?|buddy|buddies|brother|sister|mum|mom|dad|girlfriend|boyfriend|partner|colleague|guests?|cousin|teacher|family|flatmate|roommate|neighbou?r)\b|\b(?:meet|introduce yourself to) (?:my|our) \w+|^(?:say )?(?:hello|hi|hey) to (?:him|her|them|everyone|everybody)$|^(?:greet|welcome) (?:him|her|them|everyone|the guests?)$/.test(t)) return { type: 'greetFriend' };
+  if (/\bwho(?:'s| is| are) (?:that|this|there|here|in front of (?:you|me|the camera)|on (?:the )?camera|at the door|with me)\b|\bwho do you (?:see|recogni[sz]e)\b|\bwho can you see\b|\bcan you (?:see|recogni[sz]e) (?:me|him|her|us|them|who)\b|\bdo you (?:know|recogni[sz]e) (?:me|him|her|us|them|this (?:person|guy|girl|man|woman))\b/.test(t)) return { type: 'lookWho' };
+  if (/^(?:what|whatcha) (?:do you|can you) see$|^(?:look at|check out|have a look at) (?:this|that|what i'm holding|what i have|my \w+)$/.test(t) || (opts.camera && /^(?:what(?:'s| is) (?:this|that)(?: in my hand)?|read (?:this|that|it)|what am i (?:holding|wearing|doing))$/.test(t))) return { type: 'see' };
+  if (/\b(?:who (?:do you|have you) (?:know|met|remember)|list (?:the |all )?(?:people|faces)|people you know|faces you know)\b/.test(t)) return { type: 'listPeople' };
+  if (/\bwho (?:came|came by|visited|dropped by|stopped by|has come|has been|was (?:here|around|there|in|at)|came over)\b/.test(t)) return { type: 'whoCame', day: /yesterday/.test(t) ? 'yesterday' : 'today' };
+  if (opts.camera || /\bface\b/.test(t)) {
+    if ((m = t.match(/^(?:(?:remember|learn|save) (?:my |this |his |her |their )?face)(?: as ([a-z' -]+))?$/))) return { type: 'rememberFace', name: m[1] && okName(m[1].trim()) ? titleCase(m[1].trim()) : null };
+  }
+  if (opts.camera) {
+    if ((m = t.match(new RegExp(`^(?:this|that) is (?:my (?:friend|mate|buddy|brother|sister|cousin|colleague|partner) )?${NAME}$`))) && okName(m[1])) return { type: 'rememberFace', name: titleCase(m[1]), self: false };
+    if ((m = t.match(new RegExp(`^(?:his|her|their) name is ${NAME}$`))) && okName(m[1])) return { type: 'rememberFace', name: titleCase(m[1]), self: false };
+    if ((m = t.match(new RegExp(`^(?:my name is|call me|remember me as|you can call me) ${NAME}$`))) && okName(m[1])) return { type: 'rememberFace', name: titleCase(m[1]), self: true };
+    if ((m = t.match(new RegExp(`^(?:call (?:him|her|them)|remember (?:him|her|them|this (?:person|guy|girl|man|woman)|my friend) as|meet) ${NAME}$`))) && okName(m[1])) return { type: 'rememberFace', name: titleCase(m[1]), self: false };
+  }
+  if ((m = t.match(new RegExp(`^forget (?:about |the face of |the person |person )?(everyone|everybody|all (?:the )?(?:faces|people)|${NAME})$`))) && !/^(it|that|this|me|nothing)$/.test(m[1])) return { type: 'forgetPerson', all: /^(everyone|everybody|all)/.test(m[1]), name: titleCase(m[1]) };
+  if ((m = t.match(/^remember (?:that )?([a-z][a-z'-]{1,20})(?:'s| (?:is|are|likes?|loves?|hates?|has|works|lives|plays|studies|wants|needs|prefers|drinks|eats|was|can't|doesn't|does|birthday))\b.*$/)) && okName(m[1])) return { type: 'personFact', name: titleCase(m[1]), text: cap(clean(t.replace(/^remember (?:that )?/, ''))) };
 
   // --- navigation (bare verb + page name)
   if ((m = t.match(/^(?:open|go to|go|show|show me|take me to|switch to|pull up|bring up|navigate to|view|see)\s+(?:me )?(?:to )?(?:the |my |your )?(.+?)(?: page| tab| screen| section| view)?$/))) {

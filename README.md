@@ -54,3 +54,11 @@ js/views/*            one file per page (dashboard, money, study, kitchen, tasks
 ## Data and privacy
 
 State lives in `localStorage` under `jarvis.state.v1`. Use **Settings → Export backup** regularly (your API key is never included); clearing browser data erases it. Nothing is ever sent to a server except, if you add a key, the messages you send to Claude.
+
+
+## Camera and faces
+
+Open **Vision** (or say "Jarvis, say hello to my friend"). Faces are recognised on the device with face-api.js
+(MIT, vendored in `js/vendor`, so it works offline after the first load). Face data lives only in this browser's
+localStorage; delete it from a person's card or say "forget Sam". With a Claude API key, a single photo is sent to
+Anthropic only when you ask what Jarvis can see. The sidebar can be hidden with the panel button, Alt+B, or by voice.

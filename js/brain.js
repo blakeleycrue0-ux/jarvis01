@@ -8,9 +8,10 @@ import { bestMatch } from './nlu.js';
 import { voice, speak, stopListening, setThinking, shutUp } from './voice.js';
 import { today, uid, greeting, relDay, fmtDate } from './util.js';
 import * as W from './weather.js';
+import * as V from './vision.js';
 
 const mdy = /-US$/i.test(navigator.language || '');
-const NAV_LABEL = { dashboard: 'the dashboard', calendar: 'the calendar', money: 'Money', study: 'Study', recipes: 'Recipes', tasks: 'Tasks', habits: 'Habits', notes: 'Notes', jarvis: 'our conversation', settings: 'Settings' };
+const NAV_LABEL = { dashboard: 'the dashboard', calendar: 'the calendar', money: 'Money', study: 'Study', recipes: 'Recipes', tasks: 'Tasks', habits: 'Habits', notes: 'Notes', jarvis: 'our conversation', settings: 'Settings', vision: 'the camera' };
 export const go = (page) => { location.hash = `#/${page}`; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const name = () => S.get().profile.name;
@@ -27,6 +28,14 @@ export function chatPush(role, text) {
   S.update((s) => { s.chat.push({ role, text, t: Date.now() }); if (s.chat.length > 120) s.chat.splice(0, s.chat.length - 120); }, { silent: true });
   window.dispatchEvent(new CustomEvent('jarvis:chat', { detail: { role, text } }));
 }
+
+// Things Jarvis says on his own (greeting someone who walks into view, timer alerts).
+window.addEventListener('jarvis:announce', (e) => {
+  const text = e.detail && e.detail.text;
+  if (!text) return;
+  chatPush('jarvis', text);
+  if (S.get().settings.speak !== 'never') speak(text);
+});
 
 /** Main entry: text in, reply out (also spoken when appropriate). */
 export async function ask(text, source = 'text') {
@@ -50,8 +59,22 @@ export async function ask(text, source = 'text') {
   return reply;
 }
 
+// Jarvis just asked someone's name: take a bare name (or "I'm Sam") as the answer.
+function nameReply(text) {
+  const t = text.trim().replace(/^(?:hey |hi |ok |okay )?jarvis[,.!]?\s*/i, '').replace(/[.!?]+$/, '').trim();
+  const m = t.match(/^(?:my name is|my name's|i'm|i am|it's|its|they call me|you can call me|call me|this is|his name is|her name is|their name is|name's)\s+([A-Za-z][A-Za-z' -]{1,30})$/i);
+  const nm = m ? m[1] : (/^[A-Za-z][A-Za-z'-]{1,20}(?: [A-Za-z][A-Za-z'-]{1,20})?$/.test(t) ? t : null);
+  if (!nm || /^(?:yes|no|nope|nothing|stop|cancel|nevermind|never mind|none|skip|later|hello|hi|hey|thanks)$/i.test(nm)) return null;
+  if (!m && parse(t, new Date(), { mdy, camera: true })) return null; // a real command, not a name
+  return { name: nm, self: !!m && /^(?:my name|i'm|i am|they call me|you can call me|call me)/i.test(t) };
+}
+
 async function respond(text) {
-  const intent = parse(text, new Date(), { mdy });
+  if (V.awaitingName()) {
+    const n = nameReply(text);
+    if (n) return V.enroll(n.name, { self: n.self });
+  }
+  const intent = parse(text, new Date(), { mdy, camera: V.cam.on });
   if (intent) {
     const r = await execute(intent, text);
     if (r != null) return r;
@@ -72,6 +95,16 @@ async function execute(i, original) {
     case 'cancel': shutUp(); return 'Cancelled.';
     case 'clearChat': S.update((s) => { s.chat = []; }); window.dispatchEvent(new CustomEvent('jarvis:chat', { detail: { clear: true } })); return 'Conversation cleared.';
     case 'nav': go(i.page); return `Opening ${NAV_LABEL[i.page] || i.page}.`;
+    case 'sidebar': window.dispatchEvent(new CustomEvent('jarvis:sidebar', { detail: { show: i.show } })); return i.show === true ? 'Sidebar is back.' : i.show === false ? 'Sidebar hidden. Say "show the sidebar" to bring it back.' : 'Done.';
+    case 'camera': { if (!i.on) { V.stopCamera(); return 'Camera off.'; } go('vision'); return (await V.startCamera()) ? "Camera on. I'm looking." : V.cam.error; }
+    case 'greetFriend': go('vision'); return V.greetFriend();
+    case 'lookWho': go('vision'); return V.whoIsHere();
+    case 'see': { go('vision'); if (S.get().settings.apiKey) { await V.prepareLook(); return llm(original, { look: true }); } return V.whoIsHere(); }
+    case 'rememberFace': { go('vision'); if (!i.name) { V.expectName(); return "Sure. What's their name?"; } return V.enroll(i.name, { self: i.self }); }
+    case 'forgetPerson': return i.all ? V.forgetAll() : V.forget(i.name);
+    case 'personFact': return V.addFact(i.name, i.text) || A.addNote(i.text);
+    case 'listPeople': go('vision'); return V.peopleReport();
+    case 'whoCame': return V.whoCameReport(i.day);
     case 'expense': return A.addTransaction({ ...i, type: 'expense' });
     case 'income': return A.addTransaction({ ...i, type: 'income' });
     case 'balance': return A.balanceReport();
@@ -168,6 +201,12 @@ const TOOLS = [
   { name: 'start_timer', description: 'Start a countdown timer.', input_schema: { type: 'object', properties: { seconds: { type: 'integer' }, label: { type: 'string' } }, required: ['seconds'] } },
   { name: 'navigate', description: 'Open a page of the app.', input_schema: { type: 'object', properties: { page: { type: 'string', enum: ['dashboard', 'calendar', 'money', 'study', 'recipes', 'tasks', 'habits', 'notes', 'jarvis', 'settings'] } }, required: ['page'] } },
   { name: 'get_weather', description: 'Current weather and today\'s forecast for the user\'s saved city.', input_schema: { type: 'object', properties: {} } },
+  { name: 'look_through_camera', description: "Look through the user's camera right now and see what is in front of it. Use when asked what you can see, to read or identify an object, or to comment on the scene. Returns the photo plus who the on-device face recogniser recognises.", input_schema: { type: 'object', properties: {} } },
+  { name: 'remember_person', description: "Learn the face currently in front of the camera under a name (the user said who it is).", input_schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
+  { name: 'forget_person', description: 'Forget a remembered person and delete their face data.', input_schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
+  { name: 'add_person_fact', description: 'Remember a fact about a known person (likes, birthday, how you met).', input_schema: { type: 'object', properties: { name: { type: 'string' }, fact: { type: 'string' } }, required: ['name', 'fact'] } },
+  { name: 'who_is_here', description: 'Report who is in front of the camera, by the on-device face recogniser.', input_schema: { type: 'object', properties: {} } },
+  { name: 'list_people', description: 'List the people whose faces are remembered.', input_schema: { type: 'object', properties: {} } },
   { name: 'get_overview', description: 'Fresh snapshot of the user\'s data (balance, tasks, exams, habits, meals).', input_schema: { type: 'object', properties: {} } },
 ];
 
@@ -186,6 +225,17 @@ async function runTool(n, a) {
     case 'navigate': go(a.page); return `Opened ${a.page}.`;
     case 'get_weather': return W.weatherReport();
     case 'get_overview': return JSON.stringify(A.snapshot());
+    case 'look_through_camera': {
+      if (!(await V.prepareLook())) return V.cam.error || 'The camera is not available.';
+      const data = V.frameBase64();
+      if (!data) return 'The camera is not ready yet.';
+      return { blocks: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }, { type: 'text', text: V.faceSummary() }] };
+    }
+    case 'remember_person': go('vision'); return V.enroll(a.name);
+    case 'forget_person': return V.forget(a.name);
+    case 'add_person_fact': return V.addFact(a.name, a.fact) || `I don't know anyone called ${a.name}.`;
+    case 'who_is_here': return V.whoIsHere();
+    case 'list_people': return V.peopleReport();
     default: return 'Unknown tool.';
   }
 }
@@ -212,12 +262,13 @@ function systemPrompt() {
   return `You are JARVIS, ${n ? n + "'s" : "the user's"} personal AI assistant, living inside their personal dashboard (money, study and exams, recipes, tasks, habits, notes).
 Voice: calm, sharp, quietly witty, like a very capable butler with modern manners. Never gushing, never use emoji.
 Your replies are often spoken aloud, so write plain sentences only: no markdown, no bullet points, no headings. Keep it to one or two short sentences unless the user asks for more detail (recipes and explanations can be longer, still plain prose).
+You can see through the user's camera with look_through_camera, and you remember people by face using the on-device recogniser (remember_person, who_is_here, add_person_fact). Never identify anyone from their face yourself: a person's name comes only from the recogniser text or from the user telling you. Describe what you see plainly and briefly.
 You can act on the dashboard with tools. Always use a tool to change data, and only say it's done after the tool result confirms it. Resolve relative dates yourself (today is ${today()}, ${new Date().toLocaleDateString([], { weekday: 'long' })}) and pass YYYY-MM-DD.
 If asked something outside the dashboard (study help, general questions, advice), just answer well and briefly.
 Current data snapshot: ${JSON.stringify(A.snapshot())}`;
 }
 
-async function llm(text) {
+async function llm(text, opts = {}) {
   const { model } = S.get().settings;
   const history = S.get().chat.slice(-11, -1).map((c) => ({ role: c.role === 'user' ? 'user' : 'assistant', content: c.text }));
   // API requires alternating roles starting with user
@@ -225,6 +276,11 @@ async function llm(text) {
   for (const h of history) { if (msgs.length && msgs[msgs.length - 1].role === h.role) msgs[msgs.length - 1].content += '\n' + h.content; else msgs.push({ ...h }); }
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
   if (msgs.length && msgs[msgs.length - 1].role === 'user') msgs[msgs.length - 1].content += '\n' + text; else msgs.push({ role: 'user', content: text });
+  if (opts.look) {
+    const data = V.frameBase64();
+    const last = msgs[msgs.length - 1];
+    if (data) last.content = [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }, { type: 'text', text: `${last.content}\n\n(${V.faceSummary()})` }];
+  }
 
   try {
     for (let round = 0; round < 6; round++) {
@@ -234,7 +290,7 @@ async function llm(text) {
       if (data.stop_reason !== 'tool_use' || !uses.length) return textOut || 'Done.';
       msgs.push({ role: 'assistant', content: data.content });
       const results = [];
-      for (const u of uses) { let out; try { out = await runTool(u.name, u.input || {}); } catch (e) { out = 'Error: ' + e.message; } results.push({ type: 'tool_result', tool_use_id: u.id, content: String(out) }); }
+      for (const u of uses) { let out; try { out = await runTool(u.name, u.input || {}); } catch (e) { out = 'Error: ' + e.message; } results.push({ type: 'tool_result', tool_use_id: u.id, content: out && out.blocks ? out.blocks : String(out) }); }
       msgs.push({ role: 'user', content: results });
     }
     return 'That took more steps than I expected. Check the dashboard to see what went through.';
