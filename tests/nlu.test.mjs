@@ -1,7 +1,8 @@
 import { parse, parseDate } from '../js/nlu.js';
 import assert from 'node:assert/strict';
 const now = new Date(2026, 11, 17, 22, 0); // Thu 17 Dec 2026
-const p = (s) => parse(s, now);
+const p = (s) => parse(s, now, { camera: true });
+const pOff = (s) => parse(s, now);
 const cases = [
   ['I spent 20 on groceries', { type: 'expense', amount: 20, category: 'Groceries' }],
   ['spent $15.50 at Starbucks', { type: 'expense', amount: 15.5, category: 'Eating out' }],
@@ -58,6 +59,32 @@ const cases = [
   ['Jarvis, add task water the plants', { type: 'addTask', title: 'Water the plants' }],
   ['write an essay about the roman empire', null],
   ['explain how photosynthesis works', null],
+  ['hide the sidebar', { type: 'sidebar', show: false }],
+  ['show the menu', { type: 'sidebar', show: true }],
+  ['toggle the side bar', { type: 'sidebar', show: null }],
+  ['turn on the camera', { type: 'camera', on: true }],
+  ['Jarvis, stop the camera', { type: 'camera', on: false }],
+  ['say hello to my friend', { type: 'greetFriend' }],
+  ['Jarvis say hi to my brother', { type: 'greetFriend' }],
+  ['meet my friend', { type: 'greetFriend' }],
+  ["who's that", { type: 'lookWho' }],
+  ['do you recognise me', { type: 'lookWho' }],
+  ['what do you see', { type: 'see' }],
+  ['what is this', { type: 'see' }],
+  ['this is Sam', { type: 'rememberFace', name: 'Sam', self: false }],
+  ['this is my friend Maria Lopez', { type: 'rememberFace', name: 'Maria Lopez' }],
+  ['my name is Alex', { type: 'rememberFace', name: 'Alex', self: true }],
+  ["her name is priya", { type: 'rememberFace', name: 'Priya' }],
+  ['this is great', null],
+  ['remember my face', { type: 'rememberFace', name: null }],
+  ['forget Sam', { type: 'forgetPerson', name: 'Sam', all: false }],
+  ['forget all the faces', { type: 'forgetPerson', all: true }],
+  ['forget it', { type: 'cancel' }],
+  ['remember that Sam likes football', { type: 'personFact', name: 'Sam' }],
+  ['who do you know', { type: 'listPeople' }],
+  ['who came by today', { type: 'whoCame', day: 'today' }],
+  ['who was here yesterday', { type: 'whoCame', day: 'yesterday' }],
+  ['open the camera page', { type: 'nav', page: 'vision' }],
 ];
 let fail = 0;
 for (const [txt, want] of cases) {
@@ -67,6 +94,9 @@ for (const [txt, want] of cases) {
     else { assert.ok(got, 'no intent'); for (const [k, v] of Object.entries(want)) assert.equal(got[k], v, `${k}`); }
   } catch (e) { fail++; console.log('FAIL', JSON.stringify(txt), '→', JSON.stringify(got), '|', e.message); }
 }
+assert.equal(pOff('this is Sam'), null);
+assert.equal(pOff('my name is Alex'), null);
+assert.equal(pOff('say hello to my friend').type, 'greetFriend');
 assert.equal(parseDate('on friday', now).date, '2026-12-18');
 assert.equal(parseDate('in 2 weeks', now).date, '2026-12-31');
 console.log(fail ? `${fail} failed` : `all ${cases.length} passed`);

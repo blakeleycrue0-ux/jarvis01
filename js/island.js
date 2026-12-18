@@ -32,7 +32,7 @@ export function mountIsland(parent) {
     else if (msg) { text = msg; mode = 'say'; }
     else if (st === 'listening') { text = 'Listening'; mode = 'hear'; }
     else if (st === 'speaking') { text = 'Speaking'; mode = 'say'; }
-    else text = 'Jarvis';
+    else text = voice.listening ? 'Say “Jarvis”' : 'Tap to talk';
     const key = `${st}|${mode}|${text}`;
     if (key === last) return;
     last = key;

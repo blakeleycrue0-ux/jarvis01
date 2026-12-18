@@ -15,6 +15,8 @@ import * as calendar from './views/calendar.js';
 import * as habits from './views/habits.js';
 import * as notes from './views/notes.js';
 import * as jarvis from './views/jarvis.js';
+import * as vision from './views/vision.js';
+import { stopCamera, startCamera } from './vision.js';
 import * as settings from './views/settings.js';
 
 const PAGES = [
@@ -26,6 +28,7 @@ const PAGES = [
   ['calendar', 'Calendar', 'calendar', calendar],
   ['habits', 'Habits', 'habits', habits],
   ['notes', 'Notes', 'notes', notes],
+  ['vision', 'Vision', 'camera', vision],
   ['jarvis', 'Jarvis', 'jarvis', jarvis],
 ];
 const ALL = [...PAGES, ['settings', 'Settings', 'settings', settings]];
@@ -39,11 +42,18 @@ const timersEl = h('div', { class: 'timers' });
 const navLinks = ALL.map(([id, label, ic]) => h('a', { class: 'nav-item', href: `#/${id}`, 'data-page': id, title: label }, icon(ic, 18), h('span', null, label)));
 
 const side = h('aside', { class: 'side' },
-  h('a', { class: 'brand', href: '#/dashboard', 'aria-label': 'Jarvis home' }, h('span', { class: 'mark' }), h('span', { class: 'word' }, 'JARVIS')),
+  h('div', { class: 'brand-row' },
+    h('a', { class: 'brand', href: '#/dashboard', 'aria-label': 'Jarvis home' }, h('span', { class: 'mark' }), h('span', { class: 'word' }, 'JARVIS')),
+    h('button', { class: 'side-collapse', type: 'button', title: 'Hide sidebar (Alt+B)', 'aria-label': 'Hide sidebar', onclick: () => setSide(true) }, icon('panel', 17))),
   h('nav', { class: 'nav', 'aria-label': 'Main' }, navLinks.slice(0, PAGES.length)),
   h('div', { class: 'side-foot' }, navLinks[PAGES.length]));
 
-const top = h('header', { class: 'top' }, h('div', { class: 'top-l' }, titleEl, dateEl), h('div', { class: 'top-r' }, timersEl));
+const sideOpen = h('button', { class: 'side-open', type: 'button', title: 'Show sidebar (Alt+B)', 'aria-label': 'Show sidebar', onclick: () => setSide(false) }, icon('panel', 17));
+const top = h('header', { class: 'top' }, h('div', { class: 'top-l' }, sideOpen, titleEl, dateEl), h('div', { class: 'top-r' }, timersEl));
+
+// ---------- sidebar (can be hidden; remembered) ----------
+function setSide(hidden) { S.update((s) => { s.settings.sideHidden = !!hidden; }); }
+window.addEventListener('jarvis:sidebar', (e) => { const show = e.detail && e.detail.show; setSide(show === null || show === undefined ? !S.get().settings.sideHidden : !show); });
 
 // ---------- dock (global command bar) ----------
 const dockIn = h('input', { class: 'dock-in', placeholder: 'Ask Jarvis…  (press / to focus)', autocomplete: 'off', 'aria-label': 'Command Jarvis', 'data-key': 'dock' });
@@ -84,6 +94,8 @@ function render(forceEnter = false) {
   try { el = entry[3].render({ args }); } catch (e) { console.error(e); el = h('div', { class: 'card' }, h('p', null, 'Something broke rendering this page: ' + e.message)); }
   view.replaceChildren(el);
   document.body.dataset.page = page;
+  document.body.classList.toggle('side-off', !!S.get().settings.sideHidden);
+  if (page !== 'vision') stopCamera(); else if (entering) startCamera();
   titleEl.textContent = entry[1];
   dateEl.textContent = fmtDate(today(), { year: true });
   navLinks.forEach((a) => a.classList.toggle('on', a.dataset.page === page));
@@ -160,6 +172,7 @@ document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); dockIn.focus(); }
   else if (e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); toggleListening(); }
+  else if (e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); setSide(!S.get().settings.sideHidden); }
   else if (e.key === 'Escape' && document.activeElement === dockIn) dockIn.blur();
 });
 
@@ -176,6 +189,7 @@ function onboard() {
       s.profile.onboarded = true;
     });
     if (demo) loadSample();
+    askMic();
   };
   modal({
     title: 'Welcome. I’m Jarvis.',
@@ -184,7 +198,7 @@ function onboard() {
     body: h('div', { class: 'welcome' },
       h('p', { class: 'muted' }, 'Your money, studies, kitchen, tasks, habits and notes in one place, and one voice to run it. Everything stays on this device.'),
       h('div', { class: 'form two' }, field('What should I call you?', name), field('Currency', cur), field('Current balance (optional)', bal)),
-      h('p', { class: 'hint' }, 'Tip: tap the microphone, then say “Jarvis, I spent twelve on lunch.” Voice works best in Google Chrome.')),
+      h('p', { class: 'hint' }, 'Tip: tap the microphone, then say “Jarvis, I spent twelve on lunch.” Voice works best in Google Chrome. When you press a button below, your browser will ask to use the microphone. Choose Allow so I can hear you say “Jarvis”. (Chrome sends the audio to Google to turn it into text.)')),
     actions: [
       { label: 'Explore with demo data', onclick: () => finish(true) },
       { label: 'Start fresh', cls: 'primary', onclick: () => finish(false) },
@@ -201,4 +215,18 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 render(true);
 tickTimers();
 if (!S.get().profile.onboarded) setTimeout(onboard, 400);
-if (S.get().settings.autoListen && voice.supported) setTimeout(() => startListening(), 800);
+// Ask for the microphone: on boot if enabled, and otherwise on the very first tap/key
+// (browsers show their permission prompt when listening starts).
+function askMic() {
+  if (!voice.supported) return;
+  try { localStorage.setItem('jarvis.micAsked', '1'); } catch { /* private mode */ }
+  if (!voice.listening) startListening();
+}
+const micAsked = (() => { try { return localStorage.getItem('jarvis.micAsked') === '1'; } catch { return true; } })();
+if (S.get().profile.onboarded) {
+  if (S.get().settings.autoListen && voice.supported) setTimeout(askMic, 800);
+  if (!micAsked) {
+    const once = () => { removeEventListener('pointerdown', once, true); removeEventListener('keydown', once, true); askMic(); };
+    addEventListener('pointerdown', once, true); addEventListener('keydown', once, true);
+  }
+}

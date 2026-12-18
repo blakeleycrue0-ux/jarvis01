@@ -15,9 +15,10 @@ let restartDelay = 250, lastStart = 0;
 
 export const voice = {
   supported: !!SR,
-  canSpeak: !!synth,
+  get canSpeak() { return !!synth || (S.get().settings.voiceProvider === 'eleven' && !!S.get().settings.elevenKey); },
   interim: '',
   error: '',
+  ttsError: '',
   get listening() { return wanted; },
   get armed() { return Date.now() < armedUntil; },
   get state() { return speaking ? 'speaking' : thinking ? 'thinking' : wanted ? (this.armed || !S.get().settings.wake ? 'listening' : 'standby') : 'idle'; },
@@ -107,6 +108,9 @@ export function startListening() {
   return true;
 }
 
+/** Accept the next phrase without a wake word (e.g. after Jarvis asked a question). */
+export function arm(ms = 12000) { if (wanted) { armedUntil = Date.now() + ms; emit(); } }
+
 export function stopListening() {
   wanted = false; armedUntil = 0; voice.interim = '';
   try { rec && rec.stop(); } catch { /* ignore */ }
@@ -137,7 +141,54 @@ function pickVoice() {
   return vs.find((v) => /^en/i.test(v.lang)) || vs[0] || null;
 }
 
+// ---------- ElevenLabs (optional natural voice; key stays in this browser) ----------
+let audio = null, abortCtl = null;
+const playBlob = (blob, ctl) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(blob);
+  const a = new Audio(url); audio = a;
+  const done = () => URL.revokeObjectURL(url);
+  a.onended = () => { done(); resolve(); };
+  a.onerror = () => { done(); reject(new Error('The audio could not be played.')); };
+  ctl.signal.addEventListener('abort', () => { a.pause(); done(); resolve(); }, { once: true });
+  a.play().catch(reject);
+});
+
+async function speakEleven(text, st) {
+  if (synth) synth.cancel();
+  if (abortCtl) abortCtl.abort();
+  const sentences = text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).filter(Boolean);
+  const parts = []; // group sentences so each request is a natural phrase but the first one starts fast
+  for (const sn of sentences) { const last = parts.length - 1; if (last > 0 && parts[last].length + sn.length < 220) parts[last] += ' ' + sn; else parts.push(sn); }
+  const ctl = new AbortController(); abortCtl = ctl;
+  const fetchPart = (t) => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(st.elevenVoice || 'JBFqnCBsd6RMkjVDRZzb')}?output_format=mp3_44100_64`, {
+    method: 'POST', signal: ctl.signal,
+    headers: { 'xi-api-key': st.elevenKey, 'content-type': 'application/json', accept: 'audio/mpeg' },
+    body: JSON.stringify({ text: t, model_id: st.elevenModel || 'eleven_flash_v2_5' }),
+  }).then((r) => { if (!r.ok) { const e = new Error(r.status === 401 ? 'ElevenLabs rejected the key.' : `ElevenLabs error ${r.status}.`); e.status = r.status; throw e; } return r.blob(); });
+  speaking = true; voice.ttsError = ''; emit();
+  let played = false, failed = null;
+  try {
+    let next = fetchPart(parts[0]);
+    for (let i = 0; i < parts.length; i++) {
+      const blob = await next;
+      if (ctl.signal.aborted) return;
+      if (i + 1 < parts.length) next = fetchPart(parts[i + 1]); // fetch the next phrase while this one plays
+      await playBlob(blob, ctl);
+      played = true;
+    }
+  } catch (e) { if (!ctl.signal.aborted) failed = e; }
+  finally { if (abortCtl === ctl) { abortCtl = null; audio = null; speaking = false; mutedUntil = Date.now() + 700; emit(); } }
+  if (failed) { voice.ttsError = failed.message; emit(); if (!played) return speakBrowser(text); }
+}
+
 export function speak(text) {
+  if (!text) return Promise.resolve();
+  const st = S.get().settings;
+  if (st.voiceProvider === 'eleven' && st.elevenKey) return speakEleven(text, st);
+  return speakBrowser(text);
+}
+
+function speakBrowser(text) {
   if (!synth || !text) return Promise.resolve();
   synth.cancel();
   const parts = text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).filter(Boolean);
@@ -160,7 +211,7 @@ export function speak(text) {
   });
 }
 
-export function shutUp() { if (synth) synth.cancel(); speaking = false; emit(); }
+export function shutUp() { if (synth) synth.cancel(); if (abortCtl) { abortCtl.abort(); abortCtl = null; } if (audio) { audio.pause(); audio = null; } speaking = false; emit(); }
 
 // ---------- tiny UI sounds (WebAudio, no assets) ----------
 let ac;
