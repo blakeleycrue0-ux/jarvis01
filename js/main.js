@@ -16,7 +16,7 @@ import * as habits from './views/habits.js';
 import * as notes from './views/notes.js';
 import * as jarvis from './views/jarvis.js';
 import * as vision from './views/vision.js';
-import { stopCamera } from './vision.js';
+import { stopCamera, startCamera } from './vision.js';
 import * as settings from './views/settings.js';
 
 const PAGES = [
@@ -95,7 +95,7 @@ function render(forceEnter = false) {
   view.replaceChildren(el);
   document.body.dataset.page = page;
   document.body.classList.toggle('side-off', !!S.get().settings.sideHidden);
-  if (page !== 'vision') stopCamera();
+  if (page !== 'vision') stopCamera(); else if (entering) startCamera();
   titleEl.textContent = entry[1];
   dateEl.textContent = fmtDate(today(), { year: true });
   navLinks.forEach((a) => a.classList.toggle('on', a.dataset.page === page));
@@ -189,6 +189,7 @@ function onboard() {
       s.profile.onboarded = true;
     });
     if (demo) loadSample();
+    askMic();
   };
   modal({
     title: 'Welcome. I’m Jarvis.',
@@ -197,7 +198,7 @@ function onboard() {
     body: h('div', { class: 'welcome' },
       h('p', { class: 'muted' }, 'Your money, studies, kitchen, tasks, habits and notes in one place, and one voice to run it. Everything stays on this device.'),
       h('div', { class: 'form two' }, field('What should I call you?', name), field('Currency', cur), field('Current balance (optional)', bal)),
-      h('p', { class: 'hint' }, 'Tip: tap the microphone, then say “Jarvis, I spent twelve on lunch.” Voice works best in Google Chrome.')),
+      h('p', { class: 'hint' }, 'Tip: tap the microphone, then say “Jarvis, I spent twelve on lunch.” Voice works best in Google Chrome. When you press a button below, your browser will ask to use the microphone. Choose Allow so I can hear you say “Jarvis”. (Chrome sends the audio to Google to turn it into text.)')),
     actions: [
       { label: 'Explore with demo data', onclick: () => finish(true) },
       { label: 'Start fresh', cls: 'primary', onclick: () => finish(false) },
@@ -214,4 +215,18 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 render(true);
 tickTimers();
 if (!S.get().profile.onboarded) setTimeout(onboard, 400);
-if (S.get().settings.autoListen && voice.supported) setTimeout(() => startListening(), 800);
+// Ask for the microphone: on boot if enabled, and otherwise on the very first tap/key
+// (browsers show their permission prompt when listening starts).
+function askMic() {
+  if (!voice.supported) return;
+  try { localStorage.setItem('jarvis.micAsked', '1'); } catch { /* private mode */ }
+  if (!voice.listening) startListening();
+}
+const micAsked = (() => { try { return localStorage.getItem('jarvis.micAsked') === '1'; } catch { return true; } })();
+if (S.get().profile.onboarded) {
+  if (S.get().settings.autoListen && voice.supported) setTimeout(askMic, 800);
+  if (!micAsked) {
+    const once = () => { removeEventListener('pointerdown', once, true); removeEventListener('keydown', once, true); askMic(); };
+    addEventListener('pointerdown', once, true); addEventListener('keydown', once, true);
+  }
+}

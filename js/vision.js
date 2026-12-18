@@ -46,8 +46,13 @@ export function loadModels() {
 
 // ---------- camera ----------
 let stream = null;
-export async function startCamera() {
-  if (cam.on) return true;
+let starting = null;
+export function startCamera() {
+  if (cam.on) return Promise.resolve(true);
+  if (!starting) starting = openCamera().finally(() => { starting = null; });
+  return starting;
+}
+async function openCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { cam.error = 'This browser cannot open a camera here. Use Chrome over https.'; emit(); return false; }
   cam.loading = true; cam.error = ''; cam.status = 'Starting the camera…'; emit();
   try {
