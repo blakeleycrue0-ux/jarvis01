@@ -1,4 +1,5 @@
 import { h, today, addDays, fmtDate, sum, uid, pad } from '../util.js';
+import { num, dots, countDots } from '../dots.js';
 import * as S from '../store.js';
 import { startFocus } from '../brain.js';
 import { card, btn, iconBtn, bars, meter, empty, modal, field, input, select, confirmBox } from '../ui.js';
@@ -24,7 +25,7 @@ function examCard(e) {
   const pct = e.topics.length ? (done / e.topics.length) * 100 : 0;
   const topicInp = h('input', { class: 'in quick', placeholder: 'Add a topic to revise…', 'data-key': 'topic-' + e.id });
   return h('article', { class: `exam-card ${n <= 3 ? 'soon' : ''}` },
-    h('div', { class: 'exam-big' }, h('b', null, n), h('span', null, n === 1 ? 'day' : 'days')),
+    h('div', { class: 'exam-big' }, num(n, { anim: true }), h('span', null, n === 1 ? 'day' : 'days')),
     h('div', { class: 'exam-body' },
       h('header', null,
         h('div', null, h('h4', null, e.subject), h('p', { class: 'row-s' }, [fmtDate(e.date, { year: true }), e.time, e.location].filter(Boolean).join('  ·  '))),
@@ -50,7 +51,8 @@ function focusCard(s) {
       time.dataset.r = 1;
       const left = Math.max(0, active.end - Date.now());
       const sec = Math.ceil(left / 1000);
-      time.textContent = `${pad(Math.floor(sec / 60))}:${pad(sec % 60)}`;
+      const tt = `${pad(Math.floor(sec / 60))}:${pad(sec % 60)}`;
+      if (time.dataset.t !== tt) { time.dataset.t = tt; time.setAttribute('aria-label', tt); time.replaceChildren(dots(tt)); }
       ring.firstChild.style.width = (100 - (left / total) * 100) + '%';
     };
     const iv = setInterval(tick, 250); tick();

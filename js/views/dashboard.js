@@ -2,8 +2,7 @@ import { h, today, addDays, greeting, WEEKDAYS, MONTHS, countUp, relDay, pad, fm
 import * as S from '../store.js';
 import * as A from '../actions.js';
 import { card, linkBtn, sparkline, meter, empty, bars } from '../ui.js';
-import { mountOrb } from '../orb.js';
-import { voice, toggleListening } from '../voice.js';
+import { num, countDots, dots } from '../dots.js';
 import { getWeather } from '../weather.js';
 import { taskRow, addTaskForm, habitDots, groceryRow, daysToGo } from './shared.js';
 
@@ -16,13 +15,20 @@ export function render() {
 }
 
 // ---------- hero ----------
+const tile = (title, sub, value, unit, href) => h('a', { class: 'tile', href },
+  h('h4', null, title), h('p', { class: 'sub' }, sub),
+  h('div', { class: 'tile-v' }, num(value, { anim: true }), unit ? h('span', { class: 'unit' }, unit) : null));
+
 function hero(s) {
   const clock = h('div', { class: 'clock' });
   const tick = () => {
     if (!clock.isConnected && clock.dataset.ready) return clearInterval(iv);
     const d = new Date();
     clock.dataset.ready = 1;
-    clock.innerHTML = `${pad(d.getHours())}<i>:</i>${pad(d.getMinutes())}`;
+    const t = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if (clock.dataset.t === t) return;
+    clock.dataset.t = t; clock.setAttribute('aria-label', t);
+    clock.replaceChildren(dots(t));
   };
   const iv = setInterval(tick, 1000); tick();
 
@@ -41,16 +47,12 @@ function hero(s) {
     getWeather().then((w) => { if (w) wx.textContent = `${w.label.split(',')[0]}  ·  ${w.temp}${w.unit} ${w.text}  ·  H ${w.hi}°  L ${w.lo}°${w.rain >= 40 ? `  ·  ${w.rain}% rain` : ''}`; });
   } else wx.append(h('a', { href: '#/settings' }, 'Add your city for live weather'));
 
-  const canvas = h('canvas', { class: 'orb', 'aria-hidden': 'true' });
-  const status = h('p', { class: 'orb-status' });
-  const upd = () => {
-    if (!status.isConnected && status.dataset.ready) return off();
-    status.dataset.ready = 1;
-    status.textContent = ({ idle: 'Tap to wake', standby: 'Say “Jarvis…”', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking' })[voice.state];
-    status.dataset.state = voice.state;
-  };
-  const off = voice.on(upd); upd();
-  requestAnimationFrame(() => mountOrb(canvas));
+  const doneMin = sum(s.studyLog.filter((l) => l.date === today()), (l) => l.minutes);
+  const nOpen = S.openTasks().length;
+  const tiles = h('div', { class: 'tiles' },
+    tile('Tasks', dueToday ? `${dueToday} due today` : 'all clear', nOpen, 'open', '#/tasks'),
+    tile('Next exam', ex ? ex.subject : 'none scheduled', ex ? daysToGo(ex.date) : '-', ex ? 'days' : '', '#/study'),
+    tile('Focus', 'studied today', doneMin, 'min', '#/study'));
 
   return h('section', { class: 'card hero span-7' },
     h('div', { class: 'hero-l' },
@@ -58,7 +60,7 @@ function hero(s) {
       clock,
       h('h1', null, `${greeting()}${s.profile.name ? ', ' + s.profile.name : ''}.`),
       h('p', { class: 'brief' }, bits.length ? bits.join('  ·  ') : 'A clear board. Say “Jarvis” and tell me what to add.'), wx),
-    h('button', { class: 'hero-orb', onclick: () => toggleListening(), 'aria-label': 'Toggle voice listening' }, canvas, status));
+    tiles);
 }
 
 // ---------- money ----------
@@ -71,8 +73,8 @@ function balanceCard(s) {
   const byDay = {};
   s.transactions.forEach((t) => { byDay[t.date] = (byDay[t.date] || 0) + S.signed(t); });
   for (let i = 0; i < 30; i++) { vals.unshift(run); run -= byDay[addDays(today(), -i)] || 0; }
-  const big = h('div', { class: 'big' });
-  requestAnimationFrame(() => countUp(big, bal, (n) => S.money(n)));
+  const big = h('div', { class: 'big dm-big', role: 'text' });
+  requestAnimationFrame(() => countDots(big, bal, (n) => S.money(n)));
   const bud = s.profile.monthlyBudget;
   return card('Balance', { cls: 'span-5 balance', action: linkBtn('Money', '#/money') },
     big,
@@ -107,7 +109,7 @@ function examsCard(s) {
       const n = daysToGo(e.date);
       const done = e.topics.filter((t) => t.done).length;
       return h('div', { class: 'exam' },
-        h('div', { class: 'exam-n' }, h('b', null, n), h('span', null, n === 1 ? 'day' : 'days')),
+        h('div', { class: 'exam-n' }, num(n, { anim: true }), h('span', null, n === 1 ? 'day' : 'days')),
         h('div', { class: 'exam-m' }, h('span', { class: 'row-t' }, e.subject), h('span', { class: 'row-s' }, `${fmtDate(e.date)}${e.time ? ' · ' + e.time : ''}`),
           e.topics.length ? meter((done / e.topics.length) * 100) : null));
     })) : empty('No exams scheduled.', h('p', { class: 'hint' }, 'Try: “I have a maths exam on Friday.”')),

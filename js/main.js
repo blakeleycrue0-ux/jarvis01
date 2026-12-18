@@ -5,6 +5,7 @@ import { voice, toggleListening, startListening, speak, chime } from './voice.js
 import { ask } from './brain.js';
 import { modal, field, input, toast, btn } from './ui.js';
 import { loadSample } from './sample.js';
+import { mountIsland, say } from './island.js';
 import * as dashboard from './views/dashboard.js';
 import * as money from './views/money.js';
 import * as study from './views/study.js';
@@ -42,42 +43,22 @@ const side = h('aside', { class: 'side' },
   h('nav', { class: 'nav', 'aria-label': 'Main' }, navLinks.slice(0, PAGES.length)),
   h('div', { class: 'side-foot' }, navLinks[PAGES.length]));
 
-const micTop = h('button', { class: 'mic-top', 'aria-label': 'Toggle voice', title: 'Toggle voice (Alt+M)', onclick: () => toggleListening() }, icon('mic', 16), h('span', null, 'Voice'));
-const top = h('header', { class: 'top' }, h('div', { class: 'top-l' }, titleEl, dateEl), h('div', { class: 'top-r' }, timersEl, micTop));
+const top = h('header', { class: 'top' }, h('div', { class: 'top-l' }, titleEl, dateEl), h('div', { class: 'top-r' }, timersEl));
 
 // ---------- dock (global command bar) ----------
-const reply = h('div', { class: 'reply', role: 'status', 'aria-live': 'polite' });
-const heard = h('div', { class: 'heard' });
 const dockIn = h('input', { class: 'dock-in', placeholder: 'Ask Jarvis…  (press / to focus)', autocomplete: 'off', 'aria-label': 'Command Jarvis', 'data-key': 'dock' });
 const dockMic = h('button', { class: 'dock-mic', type: 'button', 'aria-label': 'Toggle microphone', onclick: () => toggleListening() }, icon('mic', 18));
 const dock = h('form', { class: 'dock', onsubmit: (e) => { e.preventDefault(); const v = dockIn.value; dockIn.value = ''; if (v.trim()) ask(v, 'text'); } },
   dockMic, dockIn, h('button', { class: 'dock-send', type: 'submit', 'aria-label': 'Send' }, icon('send', 16)));
-const dockWrap = h('div', { class: 'dock-wrap' }, reply, heard, dock);
+const dockWrap = h('div', { class: 'dock-wrap' }, dock);
 
 app.append(side, h('main', { class: 'main' }, top, view), dockWrap);
-
-let replyT;
-window.addEventListener('jarvis:chat', (e) => {
-  const { role, text } = e.detail;
-  if (!text || route().page === 'jarvis') return;
-  if (role === 'jarvis') {
-    reply.textContent = text;
-    reply.classList.add('show');
-    clearTimeout(replyT);
-    replyT = setTimeout(() => reply.classList.remove('show'), Math.min(14000, 3500 + text.length * 55));
-  }
-});
+mountIsland(document.body);
 
 voice.setHandler((cmd, src) => ask(cmd, src));
 voice.on(() => {
   const st = voice.state;
   dockWrap.dataset.state = st;
-  micTop.dataset.state = st;
-  micTop.querySelector('span:last-child').textContent = { idle: 'Voice', standby: 'Listening for “Jarvis”', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking' }[st];
-  const t = voice.error || voice.interim;
-  heard.textContent = t ? (voice.error ? voice.error : `“${t}”`) : '';
-  heard.classList.toggle('show', !!t);
-  heard.classList.toggle('err', !!voice.error);
   dockIn.placeholder = st === 'standby' ? 'Say “Jarvis…” or type a command' : st === 'listening' ? 'Listening…' : 'Ask Jarvis…  (press / to focus)';
 });
 
@@ -156,7 +137,7 @@ function tickTimers() {
       if (focus) S.update((s) => s.studyLog.push({ id: uid(), date: today(), minutes: t.minutes, subject: t.subject || '' }));
       const msg = focus ? `Focus session complete. ${t.minutes} minutes logged.` : `Timer finished${t.label ? ': ' + t.label : ''}.`;
       toast(msg);
-      reply.textContent = msg; reply.classList.add('show'); clearTimeout(replyT); replyT = setTimeout(() => reply.classList.remove('show'), 9000);
+      say(msg, 9000);
       if (S.get().settings.speak !== 'never') speak(msg);
       if ('Notification' in window && Notification.permission === 'granted') new Notification('Jarvis', { body: msg });
     });
